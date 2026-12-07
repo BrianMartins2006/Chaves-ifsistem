@@ -33,6 +33,7 @@ public class ReservationController {
 
     @GetMapping
     public Page<ReservationResponse> search(
+            @RequestParam(required = false) String view,
             @RequestParam(required = false) String roomId,
             @RequestParam(required = false) UUID requesterId,
             @RequestParam(required = false) ReservationStatus status,
@@ -40,6 +41,7 @@ public class ReservationController {
             @RequestParam(required = false) Instant end,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
+        if(view!=null)return service.searchView(view,roomId,page,size);
         return service.search(roomId, requesterId, status, start, end, page, size);
     }
 

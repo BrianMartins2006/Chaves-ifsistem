@@ -1,3 +1,4 @@
+import Notifications from "./Notifications.jsx";
 import SsoTransition from "./SsoTransition.jsx";
 import AuthUsers from "./AuthUsers.jsx";
 import PortalLink from "./PortalLink.jsx";
@@ -11,6 +12,7 @@ const InstituteTimetable = React.lazy(() => import("./InstituteTimetable.jsx"));
 
 const labels = {
   PENDING: "Pendente",
+  EXPIRED: "Prazo encerrado",
   APPROVED: "Aprovada",
   REJECTED: "Rejeitada",
   CANCELLED: "Cancelada",
@@ -87,6 +89,7 @@ function Field({ label, ...props }) {
 
 function App() {
   const sessionEpoch = useRef(0);
+  const reservationLoadId = useRef(0);
   useEffect(() => {
     let active = true;
     sessionStorage.removeItem("ifconect.logout");
@@ -95,6 +98,13 @@ function App() {
         if (!active) return;
         if (access) {
           setUser(window.IfsistemSSO.usuario());
+          setReservationView(
+            ["ADMINISTRADOR", "SERVIDOR"].includes(
+              window.IfsistemSSO.usuario()?.perfil,
+            )
+              ? "PENDING"
+              : "ACTIVE",
+          );
           setToken(access);
         } else await window.IfsistemSSO.login();
       })
@@ -126,11 +136,15 @@ function App() {
   const [selected, setSelected] = useState(""),
     [date, setDate] = useState(inputTime(new Date()).slice(0, 10)),
     [availability, setAvailability] = useState(null);
+  const [reservationView, setReservationView] = useState("ACTIVE"),
+    [reservationRoom, setReservationRoom] = useState("");
   const [page, setPage] = useState(0),
     [historyPage, setHistoryPage] = useState(0),
     [status, setStatus] = useState("");
-  const [start, setStart] = useState(inputTime(new Date(Date.now() - 60000))),
-    [end, setEnd] = useState(inputTime(new Date(Date.now() + 3600000)));
+  const [start, setStart] = useState(
+      inputTime(new Date(Date.now() + 15 * 60000)),
+    ),
+    [end, setEnd] = useState(inputTime(new Date(Date.now() + 75 * 60000)));
   const reservationKey = JSON.stringify([selected, start, end]);
   const sentReservation = sentReservations[reservationKey];
   useEffect(() => {
@@ -153,6 +167,10 @@ function App() {
     try {
       const startTime = instant(start),
         endTime = instant(end);
+      if (Date.parse(startTime) <= Date.now())
+        throw Error(
+          "Escolha um início futuro para permitir a avaliação da solicitação.",
+        );
       if (startTime >= endTime)
         throw Error("O início deve ser anterior ao fim.");
       const result = await api("/api/reservations", "POST", {
@@ -240,11 +258,11 @@ function App() {
     }
   }
   async function loadReservations() {
-    setReservations(
-      await api(
-        `/api/reservations?page=${page}&size=10${status ? "&status=" + status : ""}`,
-      ),
+    const sequence = ++reservationLoadId.current;
+    const result = await api(
+      `/api/reservations?view=${reservationView}&page=${page}&size=10${reservationRoom ? "&roomId=" + encodeURIComponent(reservationRoom) : ""}`,
     );
+    if (sequence === reservationLoadId.current) setReservations(result);
   }
   async function loadKeys() {
     const [k, h] = await Promise.all([
@@ -267,7 +285,16 @@ function App() {
       if (tab === "reservations") await loadReservations();
       if (tab === "keys" && operator) await loadKeys();
     });
-  }, [token, tab, page, status, historyPage]);
+  }, [token, tab, page, status, historyPage, reservationView, reservationRoom]);
+  useEffect(() => {
+    if (!token || tab !== "reservations") return;
+    const timer = setInterval(() => {
+      loadReservations().catch((e) =>
+        setMessage({ error: true, text: e.message }),
+      );
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [token, tab, page, reservationView, reservationRoom]);
   useEffect(() => {
     if (!token || tab !== "rooms" || !selected || !date) {
       setAvailability(null);
@@ -441,6 +468,12 @@ function App() {
             </div>
             <Badge value={user.perfil} />
           </div>
+          <Notifications
+            api={api}
+            roomName={roomName}
+            operator={operator}
+            onKeys={() => setTab("keys")}
+          />
           {message && (
             <div
               className={"notice " + (message.error ? "error" : "")}
@@ -675,6 +708,7 @@ function App() {
                             onClick={() => {
                               setPage(0);
                               setStatus("");
+                              setReservationView("PENDING");
                               setTab("reservations");
                             }}
                           >
@@ -723,22 +757,53 @@ function App() {
                 <h2>
                   {operator ? "Solicitações e reservas" : "Minhas reservas"}
                 </h2>
-                <select
-                  aria-label="Filtrar situação"
-                  value={status}
-                  onChange={(e) => {
-                    setStatus(e.target.value);
-                    setPage(0);
-                  }}
-                >
-                  <option value="">Todas as situações</option>
-                  {["PENDING", "APPROVED", "REJECTED", "CANCELLED"].map((s) => (
-                    <option key={s} value={s}>
-                      {labels[s]}
-                    </option>
-                  ))}
-                </select>
+                <label>
+                  Sala
+                  <select
+                    value={reservationRoom}
+                    onChange={(e) => {
+                      setReservationRoom(e.target.value);
+                      setPage(0);
+                    }}
+                  >
+                    <option value="">Todas as salas</option>
+                    {rooms.map((room) => (
+                      <option key={room.id} value={room.id}>
+                        {room.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
+              <div
+                className="reservation-tabs"
+                aria-label="Período das reservas"
+              >
+                {Object.entries({
+                  PENDING: "Aguardando aprovação",
+                  UPCOMING: "Próximas",
+                  CURRENT: "Em andamento",
+                  HISTORY: "Histórico",
+                  ACTIVE: "Todas ativas",
+                }).map(([value, label]) => (
+                  <button
+                    key={value}
+                    className={reservationView === value ? "" : "secondary"}
+                    aria-pressed={reservationView === value}
+                    onClick={() => {
+                      setReservationView(value);
+                      setPage(0);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="muted">
+                {reservationView === "HISTORY"
+                  ? "Reservas encerradas, canceladas, rejeitadas e solicitações cujo prazo de aprovação terminou. O histórico é preservado."
+                  : "A aprovação deve ocorrer antes do início do horário solicitado. A lista se atualiza automaticamente a cada 30 segundos."}
+              </p>
               <div className="table-scroll">
                 <table className="responsive-table">
                   <thead>
@@ -765,6 +830,11 @@ function App() {
                         </td>
                         <td data-label="Situação">
                           <Badge value={r.status} />
+                          {r.status === "PENDING" && (
+                            <small>
+                              Prazo de aprovação: {fmt(r.startTime)}
+                            </small>
+                          )}
                         </td>
                         <td data-label="Ações">
                           <div className="actions">
@@ -1051,9 +1121,7 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
           ? "A chave desta sala já foi retirada. Registre a devolução antes de uma nova retirada."
           : "";
   async function load() {
-    const r = await api(
-      `/api/reservations?status=APPROVED&page=${page}&size=20`,
-    );
+    const r = await api(`/api/reservations?view=CURRENT&page=${page}&size=20`);
     setRows(r.content);
     setTotal(r.totalPages);
     setSelected("");
@@ -1082,7 +1150,7 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
         }}
       >
         <label>
-          Reserva aprovada
+          Reserva em andamento
           <select
             required
             value={selected}
@@ -1099,6 +1167,12 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
             ))}
           </select>
         </label>
+        {!rows.length && (
+          <p className="muted">
+            Nenhuma reserva em andamento nesta página. A retirada exige uma
+            reserva aprovada cujo horário já começou.
+          </p>
+        )}
         {impediment && (
           <CheckoutNotice
             title={
@@ -1125,6 +1199,14 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
         )}
         <button disabled={busy || state !== "READY"}>Registrar retirada</button>
       </form>
+      <button
+        type="button"
+        className="secondary"
+        disabled={busy}
+        onClick={() => task(load)}
+      >
+        Atualizar reservas em andamento
+      </button>
       <Pagination page={page} total={total} setPage={setPage} busy={busy} />
     </>
   );

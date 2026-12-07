@@ -1593,3 +1593,40 @@ footer {
     padding: 18px;
   }
 }
+
+.notifications {
+  margin: 0 0 20px;
+}
+.notifications > button {
+  margin-bottom: 12px;
+}
+.return-notice {
+  padding: 16px;
+  border: 1px solid #fcd34d;
+  border-left: 4px solid #f59e0b;
+  background: #fffbeb;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.return-notice.overdue {
+  background: #fef2f2;
+  border-color: #fecaca;
+  border-left-color: #dc2626;
+}
+.return-notice p {
+  margin: 6px 0;
+}
+.return-notice button {
+  display: block;
+  margin-top: 12px;
+}
+.reservation-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.badge.EXPIRED {
+  background: #f3f4f6;
+  color: #374151;
+}

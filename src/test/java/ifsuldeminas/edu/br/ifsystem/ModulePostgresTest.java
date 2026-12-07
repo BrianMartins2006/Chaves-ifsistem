@@ -62,6 +62,7 @@ class ModulePostgresTest {
     @Autowired MockMvc mvc;
     @org.springframework.test.context.bean.override.mockito.MockitoBean org.springframework.security.oauth2.jwt.JwtDecoder decoder;
     Usuario student, teacher, operator;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean Clock clock;
     Instant start, end;
 
     @BeforeEach
@@ -74,8 +75,9 @@ class ModulePostgresTest {
         student = user("90000001066", Perfil.ALUNO);
         teacher = user("90000002038", Perfil.PROFESSOR);
         operator = user("90000003000", Perfil.SERVIDOR);
-        start = Instant.now().minusSeconds(60);
-        end = Instant.now().plusSeconds(3600);
+        start = Instant.parse("2026-12-07T13:00:00Z");
+        end = start.plusSeconds(3600);
+        org.mockito.Mockito.when(clock.instant()).thenReturn(start.minusSeconds(60));
     }
 
     @AfterEach
@@ -111,6 +113,7 @@ class ModulePostgresTest {
         UUID id = create(student, start, end);
         login(operator);
         service.approve(id);
+        org.mockito.Mockito.when(clock.instant()).thenReturn(start.plusSeconds(1));
         return id;
     }
 
@@ -420,6 +423,7 @@ class ModulePostgresTest {
         mvc.perform(get("/api/reservations/" + id).header("Authorization", authorization))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reviewedBy").value(operator.getId().toString()));
+        org.mockito.Mockito.when(clock.instant()).thenReturn(start.plusSeconds(1));
         var result =
                 mvc.perform(
                                 post("/api/keys/checkout")
@@ -499,6 +503,43 @@ class ModulePostgresTest {
             .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.status").value(401));
         mvc.perform(get("/administrador/usuarios").header("Authorization", "Bearer " + SsoTestTokens.token(student)))
             .andExpect(status().isForbidden());
+    }
+    @Test
+    void approvalExpiresAtStartAndHistoryKeepsTheRequest() {
+        UUID id=create(student,start,end); login(operator);
+        assertEquals(1,service.searchView("PENDING",null,0,10).getTotalElements());
+        org.mockito.Mockito.when(clock.instant()).thenReturn(start);
+        expectStatus(409,()->service.approve(id));
+        assertEquals(0,service.searchView("PENDING",null,0,10).getTotalElements());
+        var history=service.searchView("HISTORY",null,0,10);
+        assertEquals(ReservationStatus.EXPIRED,history.getContent().getFirst().status());
+        assertEquals(1,reservations.count());
+    }
+    @Test
+    void keyNotificationsRespectOwnerThresholdDeadlineAndReturn() throws Exception {
+        var movement=keys.checkout(new Checkout(approved()));
+        String owner="Bearer "+SsoTestTokens.token(student), other="Bearer "+SsoTestTokens.token(teacher), staff="Bearer "+SsoTestTokens.token(operator);
+        org.mockito.Mockito.when(clock.instant()).thenReturn(end.minusSeconds(901));
+        mvc.perform(get("/api/notifications").header("Authorization",owner)).andExpect(jsonPath("$.length()").value(0));
+        org.mockito.Mockito.when(clock.instant()).thenReturn(end.minusSeconds(900));
+        mvc.perform(get("/api/notifications").header("Authorization",owner)).andExpect(jsonPath("$[0].type").value("RETURN_SOON"));
+        mvc.perform(get("/api/notifications").header("Authorization",other)).andExpect(jsonPath("$.length()").value(0));
+        org.mockito.Mockito.when(clock.instant()).thenReturn(end);
+        mvc.perform(get("/api/notifications").header("Authorization",staff)).andExpect(jsonPath("$[0].type").value("OVERDUE"));
+        login(operator); keys.checkin(new Checkin(movement.id()));
+        mvc.perform(get("/api/notifications").header("Authorization",owner)).andExpect(jsonPath("$.length()").value(0));
+    }
+    @Test
+    void reservationViewsSeparateUpcomingCurrentAndHistoryAndProtectOwnership() {
+        UUID id=approved();
+        org.mockito.Mockito.when(clock.instant()).thenReturn(start.minusSeconds(1));
+        login(student);assertEquals(1,service.searchView("UPCOMING",null,0,10).getTotalElements());
+        login(teacher);assertEquals(0,service.searchView("UPCOMING",null,0,10).getTotalElements());
+        login(student);org.mockito.Mockito.when(clock.instant()).thenReturn(start);
+        assertEquals(1,service.searchView("CURRENT",null,0,10).getTotalElements());
+        org.mockito.Mockito.when(clock.instant()).thenReturn(end);
+        assertEquals(0,service.searchView("CURRENT",null,0,10).getTotalElements());
+        assertEquals(1,service.searchView("HISTORY",null,0,10).getTotalElements());
     }
     private List<Integer> race(Runnable first, Runnable second) throws Exception {
         var barrier = new CyclicBarrier(2);

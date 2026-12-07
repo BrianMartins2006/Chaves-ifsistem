@@ -14,6 +14,7 @@ public interface KeyMovementRepository extends JpaRepository<KeyMovement, UUID> 
     boolean existsByReservationIdAndCheckinAtIsNull(UUID reservationId);
 
     List<KeyMovement> findByCheckinAtIsNull();
+    List<KeyMovement> findByResponsibleUserIdAndCheckinAtIsNull(UUID responsibleUserId);
 
     @Query(
             """

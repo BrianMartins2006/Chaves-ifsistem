@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.*;
 import java.time.Instant;
 import java.util.*;
 
-public interface ReservationRepository extends JpaRepository<Reservation, UUID> {
+public interface ReservationRepository extends JpaRepository<Reservation, UUID>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Reservation> {
     @Query(
             "select r from Reservation r where r.roomId = :roomId and r.status = :status and"
                 + " r.startTime < :end and r.endTime > :start")

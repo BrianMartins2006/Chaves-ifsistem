@@ -40,6 +40,7 @@ class DemoModeTest {
     @Autowired KeyMovementRepository movements;
     @Autowired ReservationService service;
     @Autowired KeyService keys;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean java.time.Clock clock;
     private Usuario operator;
 
     @BeforeEach
@@ -86,8 +87,9 @@ class DemoModeTest {
 
     @Test
     void demoPreservesConflictsAndKeyLifecycle() throws Exception {
-        var start = Instant.now().minusSeconds(60);
-        var end = Instant.now().plusSeconds(3600);
+        var start = Instant.parse("2026-12-07T13:00:00Z");
+        var end = start.plusSeconds(3600);
+        org.mockito.Mockito.when(clock.instant()).thenReturn(start.minusSeconds(60));
         var first = service.create(new CreateReservation("sala-114", start, end)).id();
         var second = service.create(new CreateReservation("sala-114", start, end)).id();
         var barrier = new CyclicBarrier(2);
@@ -114,6 +116,7 @@ class DemoModeTest {
         }
         assertEquals(List.of(200, 409), results.stream().sorted().toList());
         var approved = service.find(first).status().name().equals("APPROVED") ? first : second;
+        org.mockito.Mockito.when(clock.instant()).thenReturn(start);
         var movement = keys.checkout(new Checkout(approved));
         assertEquals("CHECKED_OUT", movement.status());
         assertEquals("RETURNED", keys.checkin(new Checkin(movement.id())).status());

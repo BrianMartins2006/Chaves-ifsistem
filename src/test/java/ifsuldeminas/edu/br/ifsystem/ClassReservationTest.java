@@ -22,8 +22,10 @@ class ClassReservationTest {
  @Autowired UsuarioRepository users;
  @Autowired ReservationRepository reservations;
  @Autowired ReservationService service;
+ @org.springframework.test.context.bean.override.mockito.MockitoBean java.time.Clock clock;
  Usuario operator;
  @BeforeEach void setup(){
+  org.mockito.Mockito.when(clock.instant()).thenReturn(Instant.parse("2026-11-23T09:00:00Z"));
   reservations.deleteAll();users.deleteAll();
   operator=users.save(new Usuario("Test operator","90000000175","operator@ifsuldeminas.edu.br","operator","not-used",null,null,null,Perfil.SERVIDOR));
   SecurityContextHolder.getContext().setAuthentication(SsoTestTokens.authentication(operator));

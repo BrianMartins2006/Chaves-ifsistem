@@ -44,9 +44,19 @@ const jwt = (claims) =>
       assert.equal(route.request().headers().authorization, "Bearer " + access);
       apiCalls++;
       await route.fulfill({
-        json: route.request().url().includes("/api/rooms")
-          ? [{ id: "sala-114", name: "Sala 114" }]
-          : { content: [], totalPages: 0 },
+        json: route.request().url().includes("/api/notifications")
+          ? [
+              {
+                id: "return-1",
+                type: "OVERDUE",
+                roomId: "sala-114",
+                responsibleName: "Aluno SSO",
+                dueAt: "2026-12-07T13:00:00Z",
+              },
+            ]
+          : route.request().url().includes("/api/rooms")
+            ? [{ id: "sala-114", name: "Sala 114" }]
+            : { content: [], totalPages: 0 },
       });
     });
     await page.goto(url + "/callback.html");
@@ -93,6 +103,7 @@ const jwt = (claims) =>
     }
 
     assert.ok(apiCalls > 0);
+    await page.getByText("Devolução em atraso", { exact: true }).waitFor();
     assert.equal(
       await page.getByRole("button", { name: "Pessoas", exact: true }).count(),
       0,
@@ -175,6 +186,30 @@ const jwt = (claims) =>
           .getByRole("heading", { name: "Encontre seu espaço" })
           .waitFor();
       }
+      const reservationQueries = [];
+      await rolePage.route("**/api/reservations?**", (route) => {
+        reservationQueries.push(
+          new URL(route.request().url()).searchParams.get("view"),
+        );
+        return route.fulfill({ json: { content: [], totalPages: 0 } });
+      });
+      await rolePage
+        .getByRole("button", { name: "Reservas", exact: true })
+        .click();
+      await rolePage
+        .getByRole("button", { name: "Histórico", exact: true })
+        .click();
+      await rolePage
+        .getByText("Nenhuma reserva encontrada para esta consulta.")
+        .waitFor();
+      await rolePage.waitForFunction(
+        () =>
+          document.querySelector(
+            '.reservation-tabs button[aria-pressed="true"]',
+          )?.textContent === "Histórico",
+      );
+      await rolePage.waitForTimeout(100);
+      assert.ok(reservationQueries.includes("HISTORY"));
       const link = rolePage.getByRole("button", {
         name: "Usuários",
         exact: true,
