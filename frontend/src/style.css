@@ -1690,3 +1690,10 @@ footer {
   margin: 8px 0 0;
   color: var(--text-secondary);
 }
+
+.checkout-card:disabled {
+  opacity: 1;
+  background: #f9fafb;
+  color: var(--text-primary);
+  cursor: default;
+}

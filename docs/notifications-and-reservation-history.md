@@ -61,3 +61,17 @@ expirada e classificação das reservas. Os testes de prazo usam relógio fixo,
 sem depender da hora da máquina. Frontend: build, testes unitários e Playwright
 com auth/API simulados passaram, incluindo aviso de atraso, aba Histórico e
 filtro enviado ao servidor. Nenhuma base ou conta de produção foi alterada.
+
+## Cartões de retirada: reservas de hoje
+
+O controle de chaves consulta `view=TODAY`, com intervalo do dia civil no fuso
+America/Sao_Paulo. Mostra reservas previstas para hoje, inclusive futuras,
+pendentes e encerradas, com situação e horário nos cartões. Não filtra pela data
+de criação do pedido. A retirada continua permitida apenas para aprovadas em
+andamento e com chave disponível. Atualização automática a cada 30 segundos e
+botão manual; a seleção é preservada se a reserva continuar aprovada na página.
+
+Validação: 63 testes backend passaram. O novo teste verifica fronteiras do dia
+em São Paulo e restrição por responsável. O navegador com API simulada confirmou
+que futuras e pendentes aparecem desabilitadas e a retirada só é enviada após
+selecionar e confirmar uma reserva vigente.

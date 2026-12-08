@@ -551,6 +551,21 @@ class ModulePostgresTest {
         assertEquals("0012345",users.findById(id).orElseThrow().getMatricula());
         assertNull(users.findById(id).orElseThrow().getSenha());
     }
+    @Test
+    void todaysReservationsUseSaoPauloDayAndIncludePendingAndFutureWithOwnership() {
+        create(student,start,end);
+        create(student,start.minusSeconds(86400),end.minusSeconds(86400));
+        create(student,start.plusSeconds(86400),end.plusSeconds(86400));
+        create(teacher,start.plusSeconds(3600),end.plusSeconds(3600));
+        login(student);
+        assertEquals(1,service.searchView("TODAY",null,0,20).getTotalElements());
+        login(operator);
+        assertEquals(2,service.searchView("TODAY",null,0,20).getTotalElements());
+        org.mockito.Mockito.when(clock.instant()).thenReturn(Instant.parse("2026-12-08T01:00:00Z"));
+        assertEquals(2,service.searchView("TODAY",null,0,20).getTotalElements());
+        org.mockito.Mockito.when(clock.instant()).thenReturn(Instant.parse("2026-12-08T03:00:00Z"));
+        assertEquals(1,service.searchView("TODAY",null,0,20).getTotalElements());
+    }
     private List<Integer> race(Runnable first, Runnable second) throws Exception {
         var barrier = new CyclicBarrier(2);
         try (var pool = Executors.newFixedThreadPool(2)) {

@@ -317,23 +317,37 @@ const jwt = (claims) =>
           return route.fulfill({
             json: path.endsWith("/history")
               ? { content: [], totalPages: 0 }
-              : [],
+              : checkouts
+                ? [{ roomId: "sala-114", status: "CHECKED_OUT" }]
+                : [],
           });
         });
         await rolePage.route("**/api/reservations?**", (route) =>
           route.fulfill({
             json: {
-              content: checkouts
-                ? []
-                : [
-                    {
-                      id: "current-booking",
-                      roomId: "sala-114",
-                      startTime: new Date(Date.now() - 60000).toISOString(),
-                      endTime: new Date(Date.now() + 3600000).toISOString(),
-                      status: "APPROVED",
-                    },
-                  ],
+              content: [
+                {
+                  id: "current-booking",
+                  roomId: "sala-114",
+                  startTime: new Date(Date.now() - 60000).toISOString(),
+                  endTime: new Date(Date.now() + 3600000).toISOString(),
+                  status: "APPROVED",
+                },
+                {
+                  id: "future",
+                  roomId: "sala-115",
+                  startTime: new Date(Date.now() + 3600000).toISOString(),
+                  endTime: new Date(Date.now() + 7200000).toISOString(),
+                  status: "APPROVED",
+                },
+                {
+                  id: "pending",
+                  roomId: "laboratorio",
+                  startTime: new Date(Date.now() + 3600000).toISOString(),
+                  endTime: new Date(Date.now() + 7200000).toISOString(),
+                  status: "PENDING",
+                },
+              ],
               totalPages: 1,
             },
           }),
@@ -345,6 +359,18 @@ const jwt = (claims) =>
           .locator(".checkout-card")
           .filter({ hasText: "Sala 114" });
         await card.waitFor();
+        assert.ok(
+          await rolePage
+            .locator(".checkout-card")
+            .filter({ hasText: "Sala 115" })
+            .isDisabled(),
+        );
+        assert.ok(
+          await rolePage
+            .locator(".checkout-card")
+            .filter({ hasText: "Aguardando aprovação" })
+            .isDisabled(),
+        );
         assert.ok(
           await rolePage
             .getByRole("button", { name: "Registrar retirada", exact: true })
@@ -360,9 +386,14 @@ const jwt = (claims) =>
         await rolePage
           .getByRole("button", { name: "Registrar retirada", exact: true })
           .click();
-        await rolePage
-          .getByText("Nenhuma retirada disponível agora", { exact: true })
-          .waitFor();
+        await rolePage.waitForFunction(() =>
+          [...document.querySelectorAll(".checkout-card")].some(
+            (card) =>
+              card.textContent.includes("Sala 114") &&
+              card.disabled &&
+              card.textContent.includes("Chave já retirada"),
+          ),
+        );
         assert.equal(checkouts, 1);
       }
       if (perfil === "ADMINISTRADOR") {

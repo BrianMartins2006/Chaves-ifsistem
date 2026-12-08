@@ -172,15 +172,18 @@ public class ReservationService {
     @Transactional(readOnly = true)
     public Page<ReservationResponse> searchView(String view, String roomId, int page, int size) {
         var user=currentUser.require();
-        if (!java.util.Set.of("PENDING","UPCOMING","CURRENT","HISTORY","ACTIVE").contains(view) || page<0 || size<1 || size>100)
+        if (!java.util.Set.of("PENDING","UPCOMING","CURRENT","HISTORY","ACTIVE","TODAY").contains(view) || page<0 || size<1 || size>100)
             throw error(HttpStatus.BAD_REQUEST,"Filtro de reservas invalido");
         var now=clock.instant();
+        var day=now.atZone(java.time.ZoneId.of("America/Sao_Paulo")).toLocalDate();
+        var dayStart=day.atStartOfDay(java.time.ZoneId.of("America/Sao_Paulo")).toInstant();
+        var dayEnd=day.plusDays(1).atStartOfDay(java.time.ZoneId.of("America/Sao_Paulo")).toInstant();
         org.springframework.data.jpa.domain.Specification<Reservation> spec=(root,q,b)->{
             var pending=b.and(b.equal(root.get("status"),ReservationStatus.PENDING),b.greaterThan(root.get("startTime"),now));
             var upcoming=b.and(b.equal(root.get("status"),ReservationStatus.APPROVED),b.greaterThan(root.get("startTime"),now));
             var current=b.and(b.equal(root.get("status"),ReservationStatus.APPROVED),b.lessThanOrEqualTo(root.get("startTime"),now),b.greaterThan(root.get("endTime"),now));
             var open=b.or(pending,upcoming,current);
-            var selected=switch(view){case "PENDING"->pending;case "UPCOMING"->upcoming;case "CURRENT"->current;case "HISTORY"->b.not(open);default->open;};
+            var selected=switch(view){case "TODAY"->b.and(b.lessThan(root.get("startTime"),dayEnd),b.greaterThan(root.get("endTime"),dayStart));case "PENDING"->pending;case "UPCOMING"->upcoming;case "CURRENT"->current;case "HISTORY"->b.not(open);default->open;};
             if(!currentUser.isOperator(user))selected=b.and(selected,b.equal(root.get("requester").get("id"),user.getId()));
             if(roomId!=null&&!roomId.isBlank())selected=b.and(selected,b.equal(root.get("roomId"),roomId));
             return selected;

@@ -819,6 +819,7 @@ function App() {
                       <tr key={r.id}>
                         <td data-label="Sala">
                           <strong>{roomName(r.roomId)}</strong>
+                          <Badge value={r.status} />
                           {r.rejectionReason && (
                             <small>{r.rejectionReason}</small>
                           )}
@@ -922,8 +923,9 @@ function App() {
               <section className="card">
                 <h2>Registrar retirada</h2>
                 <p className="muted">
-                  Escolha uma reserva aprovada e vigente. A chave ficará
-                  vinculada ao solicitante.
+                  Confira as reservas de hoje. Para retirar, selecione uma
+                  reserva aprovada e vigente. A chave ficará vinculada ao
+                  solicitante.
                 </p>
                 <Checkout
                   keys={keys}
@@ -1107,11 +1109,14 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
     [page, setPage] = useState(0),
     [total, setTotal] = useState(0);
   const reservation = rows.find((row) => row.id === selected);
-  const state = checkoutState(
-    reservation,
-    now,
-    keys.find((key) => key.roomId === reservation?.roomId)?.status,
-  );
+  const state =
+    reservation && reservation.status !== "APPROVED"
+      ? "NOT_APPROVED"
+      : checkoutState(
+          reservation,
+          now,
+          keys.find((key) => key.roomId === reservation?.roomId)?.status,
+        );
   const impediment =
     state === "FUTURE"
       ? `Retirada liberada a partir de ${fmt(reservation.startTime)} (horário de São Paulo).`
@@ -1120,20 +1125,31 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
         : state === "CHECKED_OUT"
           ? "A chave desta sala já foi retirada. Registre a devolução antes de uma nova retirada."
           : "";
-  async function load() {
-    const r = await api(`/api/reservations?view=CURRENT&page=${page}&size=20`);
+  async function load(preserveSelection = false) {
+    const r = await api(`/api/reservations?view=TODAY&page=${page}&size=20`);
     setRows(r.content);
     setTotal(r.totalPages);
-    setSelected("");
+    setSelected((previous) =>
+      preserveSelection &&
+      r.content.some((row) => row.id === previous && row.status === "APPROVED")
+        ? previous
+        : "",
+    );
   }
   useEffect(() => {
     task(load);
+    const timer = setInterval(
+      () => load(true).catch((error) => setCheckoutError(error.message)),
+      30000,
+    );
+    return () => clearInterval(timer);
   }, [page]);
   return (
     <>
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (state !== "READY") return;
           task(async () => {
             setCheckoutError("");
             try {
@@ -1151,7 +1167,7 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
       >
         {!!rows.length && (
           <fieldset className="checkout-options">
-            <legend>Escolha a sala para registrar a retirada</legend>
+            <legend>Reservas de hoje · horário de São Paulo</legend>
             <div className="checkout-grid">
               {rows.map((r) => {
                 const keyUnavailable = keys.some(
@@ -1159,6 +1175,8 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
                     key.roomId === r.roomId && key.status === "CHECKED_OUT",
                 );
                 const ended = Date.parse(r.endTime) <= now;
+                const future = Date.parse(r.startTime) > now;
+                const approved = r.status === "APPROVED";
                 return (
                   <button
                     type="button"
@@ -1167,24 +1185,33 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
                       "checkout-card" + (selected === r.id ? " selected" : "")
                     }
                     aria-pressed={selected === r.id}
-                    disabled={busy || keyUnavailable || ended}
+                    disabled={
+                      busy || keyUnavailable || ended || future || !approved
+                    }
                     onClick={() => {
                       setSelected(r.id);
                       setCheckoutError("");
                     }}
                   >
                     <strong>{roomName(r.roomId)}</strong>
+                    <Badge value={r.status} />
                     <span>
                       {fmt(r.startTime)} até {fmt(r.endTime)}
                     </span>
                     <small>
-                      {keyUnavailable
-                        ? "Chave já retirada"
-                        : ended
-                          ? "Horário encerrado"
-                          : selected === r.id
-                            ? "Selecionada para retirada"
-                            : "Selecionar esta reserva"}
+                      {!approved
+                        ? r.status === "PENDING"
+                          ? "Aguardando aprovação"
+                          : "Retirada indisponível"
+                        : future
+                          ? `Retirada a partir de ${fmt(r.startTime)}`
+                          : keyUnavailable
+                            ? "Chave já retirada"
+                            : ended
+                              ? "Horário encerrado"
+                              : selected === r.id
+                                ? "Selecionada para retirada"
+                                : "Selecionar esta reserva"}
                     </small>
                   </button>
                 );
@@ -1194,10 +1221,10 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
         )}
         {!rows.length && (
           <div className="checkout-empty">
-            <strong>Nenhuma retirada disponível agora</strong>
+            <strong>Nenhuma reserva prevista para hoje</strong>
             <p>
-              As reservas aprovadas aparecem aqui quando o horário começar.
-              Atualize para conferir novas reservas.
+              As solicitações previstas para hoje aparecem aqui, incluindo as
+              futuras e as que aguardam aprovação.
             </p>
           </div>
         )}
@@ -1237,7 +1264,7 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
         disabled={busy}
         onClick={() => task(load)}
       >
-        Atualizar reservas em andamento
+        Atualizar reservas de hoje
       </button>
       {total > 1 && (
         <Pagination page={page} total={total} setPage={setPage} busy={busy} />
