@@ -97,6 +97,8 @@ public class Usuario {
         return email;
     }
 
+    public void sincronizarMatricula(String matricula) { this.matricula = matricula; }
+
     public String getMatricula() {
         return matricula;
     }

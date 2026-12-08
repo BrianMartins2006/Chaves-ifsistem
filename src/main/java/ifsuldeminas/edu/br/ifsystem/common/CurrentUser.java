@@ -22,9 +22,19 @@ public class CurrentUser {
             var perfil = Perfil.valueOf(jwt.getClaimAsString("perfil"));
             String nome = jwt.getClaimAsString("nome"), cpf = jwt.getClaimAsString("cpf");
             if (nome == null || nome.isBlank() || cpf == null || !cpf.matches("[0-9]{11}")) throw new IllegalArgumentException();
+            String matricula = jwt.getClaimAsString("matricula");
+            if (matricula != null && !matricula.matches("[0-9]{4,20}")) throw new IllegalArgumentException();
             lock.acquire("sso-user:" + id);
             var user = users.findById(id).orElse(null);
-            if (user == null) return users.save(Usuario.fromSso(id, nome, cpf, perfil));
+            if (user == null) {
+                user = Usuario.fromSso(id, nome, cpf, perfil);
+                user.sincronizarMatricula(matricula);
+                return users.save(user);
+            }
+            if (matricula != null && !matricula.equals(user.getMatricula())) {
+                user.sincronizarMatricula(matricula);
+                users.save(user);
+            }
             if (!nome.equals(user.getNome()) || !cpf.equals(user.getCpf()) || perfil != user.getPerfil() || user.getStatus() != StatusUsuario.ATIVO || user.getSenha() != null) {
                 user.syncSso(nome, cpf, perfil); return users.save(user);
             }

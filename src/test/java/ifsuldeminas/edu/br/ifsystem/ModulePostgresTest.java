@@ -541,6 +541,16 @@ class ModulePostgresTest {
         assertEquals(0,service.searchView("CURRENT",null,0,10).getTotalElements());
         assertEquals(1,service.searchView("HISTORY",null,0,10).getTotalElements());
     }
+    @Test
+    void ssoMirrorsNumericRegistrationClaimPreservingLeadingZeroes() throws Exception {
+        var id=UUID.randomUUID();
+        var token=org.springframework.security.oauth2.jwt.Jwt.withTokenValue("registration-claim").header("alg","RS256")
+            .subject(id.toString()).claim("cpf","90000000841").claim("nome","Servidor teste").claim("perfil","SERVIDOR").claim("matricula","0012345").build();
+        org.mockito.Mockito.doReturn(token).when(decoder).decode("registration-claim");
+        mvc.perform(get("/api/rooms").header("Authorization","Bearer registration-claim")).andExpect(status().isOk());
+        assertEquals("0012345",users.findById(id).orElseThrow().getMatricula());
+        assertNull(users.findById(id).orElseThrow().getSenha());
+    }
     private List<Integer> race(Runnable first, Runnable second) throws Exception {
         var barrier = new CyclicBarrier(2);
         try (var pool = Executors.newFixedThreadPool(2)) {

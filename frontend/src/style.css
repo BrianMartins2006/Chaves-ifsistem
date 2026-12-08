@@ -1630,3 +1630,63 @@ footer {
   background: #f3f4f6;
   color: #374151;
 }
+
+.checkout-options {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.checkout-options legend {
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.checkout-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+}
+.checkout-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  padding: 18px;
+  background: white;
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  font-family: Inter, system-ui, sans-serif;
+}
+.checkout-card strong {
+  font-size: 1.125rem;
+  color: var(--brand-forest);
+}
+.checkout-card span {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.checkout-card small {
+  font-weight: 600;
+  color: var(--brand-action);
+}
+.checkout-card.selected {
+  background: var(--brand-mint);
+  border: 2px solid var(--brand-action);
+  padding: 17px;
+}
+.checkout-card:hover:not(:disabled) {
+  background: var(--brand-mint);
+  color: var(--text-primary);
+  border-color: var(--brand-action);
+}
+.checkout-empty {
+  padding: 24px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: var(--page-background);
+}
+.checkout-empty p {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+}

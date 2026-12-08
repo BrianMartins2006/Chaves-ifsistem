@@ -13,6 +13,8 @@ export default function AuthUsers({ currentUser }) {
   const [data, setData] = useState({ conteudo: [], totalPaginas: 0 }),
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState(""),
+    [registrationSearch, setRegistrationSearch] = useState(""),
+    [editProfile, setEditProfile] = useState("PROFESSOR"),
     [active, setActive] = useState(""),
     [page, setPage] = useState(0),
     [reload, setReload] = useState(0);
@@ -55,6 +57,8 @@ export default function AuthUsers({ currentUser }) {
       sort: "nome",
     });
     if (query.trim()) params.set("q", query.trim());
+    if (registrationSearch.trim())
+      params.set("matricula", registrationSearch.trim());
     if (filter) params.set("perfil", filter);
     if (active) params.set("ativo", active);
     const timer = setTimeout(
@@ -75,7 +79,7 @@ export default function AuthUsers({ currentUser }) {
       live = false;
       clearTimeout(timer);
     };
-  }, [query, filter, active, page, reload]);
+  }, [query, registrationSearch, filter, active, page, reload]);
   async function save(e) {
     e.preventDefault();
     if (lock.current) return;
@@ -87,6 +91,7 @@ export default function AuthUsers({ currentUser }) {
       if (editor) {
         if (editor.id) {
           const body = {
+            matricula: fields.matricula || undefined,
             nome: fields.nome,
             email: fields.email,
             telefone: fields.telefone || null,
@@ -105,6 +110,7 @@ export default function AuthUsers({ currentUser }) {
             email: fields.email,
             perfil: fields.perfil,
             senhaInicial: fields.senhaInicial,
+            matricula: fields.matricula,
           });
         }
       } else if (action) {
@@ -136,6 +142,7 @@ export default function AuthUsers({ currentUser }) {
   }
   function open(user) {
     setEditor(user || {});
+    setEditProfile(user?.perfil || "PROFESSOR");
     setAction(null);
     setVisible(false);
     setNotice(null);
@@ -194,13 +201,27 @@ export default function AuthUsers({ currentUser }) {
       </div>
       <div className="form-grid">
         <label>
-          Buscar nome ou CPF
+          Buscar nome, CPF ou matrícula/SIAPE
           <input
             type="search"
             value={query}
             onChange={(e) => {
               setPage(0);
               setQuery(e.target.value);
+            }}
+          />
+        </label>
+        <label>
+          Matrícula/SIAPE exato
+          <input
+            type="search"
+            inputMode="numeric"
+            pattern="[0-9]{4,20}"
+            maxLength={20}
+            value={registrationSearch}
+            onChange={(e) => {
+              setPage(0);
+              setRegistrationSearch(e.target.value.replace(/[^0-9]/g, ""));
             }}
           />
         </label>
@@ -278,6 +299,26 @@ export default function AuthUsers({ currentUser }) {
                   defaultValue={editor.email || ""}
                 />
               </label>
+              <label>
+                {editProfile === "ALUNO" ? "Matrícula" : "SIAPE"}
+                <input
+                  name="matricula"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]{4,20}"
+                  minLength={4}
+                  maxLength={20}
+                  required={editProfile !== "ADMINISTRADOR"}
+                  title="Informe de 4 a 20 dígitos, sem letras ou pontuação."
+                  defaultValue={editor.matricula || ""}
+                  onInput={(e) => {
+                    e.currentTarget.value = e.currentTarget.value.replace(
+                      /[^0-9]/g,
+                      "",
+                    );
+                  }}
+                />
+              </label>
               {!editor.id && (
                 <label>
                   CPF
@@ -304,6 +345,7 @@ export default function AuthUsers({ currentUser }) {
                 <select
                   name="perfil"
                   defaultValue={editor.perfil || "PROFESSOR"}
+                  onChange={(e) => setEditProfile(e.target.value)}
                   disabled={
                     editor.perfil === "ADMINISTRADOR" ||
                     editor.id === currentUser.id
@@ -326,8 +368,9 @@ export default function AuthUsers({ currentUser }) {
               {editor.id ? (
                 <>
                   <p className="muted">
-                    CPF e matrícula são mantidos. O perfil da própria conta e de
-                    Administrador não pode ser alterado aqui.
+                    O CPF é mantido. Matrícula/SIAPE deve conter de 4 a 20
+                    dígitos. O perfil da própria conta e de Administrador não
+                    pode ser alterado aqui.
                   </p>
                   <label>
                     Telefone
@@ -424,7 +467,10 @@ export default function AuthUsers({ currentUser }) {
                   <tr key={user.id}>
                     <td data-label="Nome">
                       <strong>{user.nome}</strong>
-                      <small>{user.matricula}</small>
+                      <small>
+                        {user.perfil === "ALUNO" ? "Matrícula" : "SIAPE"}:{" "}
+                        {user.matricula || "Não informado"}
+                      </small>
                     </td>
                     <td data-label="Contato">{user.email}</td>
                     <td data-label="Perfil">{profiles[user.perfil]}</td>

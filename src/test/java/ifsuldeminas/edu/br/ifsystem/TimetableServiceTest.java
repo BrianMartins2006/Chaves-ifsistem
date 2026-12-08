@@ -73,6 +73,19 @@ Administração,Sexta-feira,07:00,08:00,Sala 114,Português
   assertDoesNotThrow(()->service.requireNoClass("sala-114",Instant.parse("2026-11-24T10:00:00Z"),Instant.parse("2026-11-24T11:00:00Z")));
   assertDoesNotThrow(()->service.requireNoClass("sala-114",Instant.parse("2026-11-25T01:00:00Z"),Instant.parse("2026-11-25T02:00:00Z")));
  }
+ @Test void recoversLaboratoriesFromOriginalCellWithTheirClassSchedules() throws Exception {
+  Files.writeString(directory.resolve("classes.csv"),"""
+Sala / Local,Dia da semana,Início,Fim,Texto original da célula
+,Segunda-feira,07:00,08:30,Disciplina | Docente | Lab. 4 - Desenvolvimento | Web
+,Segunda-feira,08:30,09:15,Disciplina | Docente | Lab. 4 - Desenvolvimento | Web
+,Segunda-feira,10:00,11:00,Aula sem local
+Sala 114,Segunda-feira,11:00,11:45,Disciplina | Lab. outro texto
+""");
+  assertEquals(2,provider.findAll().size());
+  var lab=provider.findAll().stream().filter(r->r.name().equals("Lab. 4 - Desenvolvimento Web")).findFirst().orElseThrow();
+  assertEquals(2,service.onDate(lab.id(),LocalDate.of(2026,11,23)).size());
+  assertThrows(ResponseStatusException.class,()->service.requireNoClass(lab.id(),Instant.parse("2026-11-23T10:15:00Z"),Instant.parse("2026-11-23T10:30:00Z")));
+ }
  @Test void malformedClassHoursMakeTheSourceUnavailable() throws Exception {
   Files.writeString(directory.resolve("classes.csv"),"Sala / Local,Dia da semana,Início,Fim\nSala 114,Segunda-feira,08:30,07:00\n");
   assertThrows(ResponseStatusException.class,provider::findWeeklyClasses);

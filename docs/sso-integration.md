@@ -86,8 +86,7 @@ Operações: busca por nome/CPF, filtro por perfil/ativo, paginação de 20 iten
 cadastro de Professor/Servidor, edição dos dados, ativação/inativação, redefinição
 de senha e exclusão lógica. Senhas têm confirmação e mostrar/ocultar; não são
 exibidas na listagem. O PUT envia todos os campos opcionais preservando o valor
-editado, pois o auth transforma campos omitidos em null. CPF e matrícula não
-são editáveis. A interface impede alterar o próprio perfil, ativar/inativar ou
+editado, pois o auth transforma campos omitidos em null. O CPF não é editável; matrícula/SIAPE é editável conforme o contrato atual. A interface impede alterar o próprio perfil, ativar/inativar ou
 excluir a própria conta e não permite atribuir/remover ADMINISTRADOR.
 
 Ações que alteram acesso exigem confirmação; formulários impedem duplo envio.
@@ -110,3 +109,18 @@ logout seguido de novo login, espera de cinco segundos e layout no celular.
 No JAR combinado, raiz, index, login, callback, scripts, CSS e logo responderam
 200 sem token. Login real em deploy ainda requer conferência após a publicação;
 esses testes automatizados não acessaram nem alteraram contas reais do auth.
+
+## Matrícula/SIAPE — atualização de 07/12/2026
+
+A gestão integrada envia `matricula` no POST /usuarios e no PUT /usuarios/{id}.
+Professor e Servidor exigem SIAPE no cadastro. O rótulo muda para Matrícula em
+Aluno e SIAPE nos demais perfis. O número é tratado como string de 4 a 20
+dígitos, mantendo zeros à esquerda; a exclusividade é validada pelo auth (409).
+Há filtro exato `matricula` e a busca geral `q` atende nome, CPF e matrícula/SIAPE
+conforme a API. Cadastro de aluno continua no auth. O espelho local sincroniza
+a claim opcional matricula quando presente, sem gerar matrícula automaticamente.
+
+Validação: 62 testes backend passaram, incluindo a claim com zero à esquerda e
+recuperação dos bloqueios dos laboratórios; Playwright com API simulada verificou
+SIAPE no cadastro e no PUT, além dos fluxos existentes. Sem alterações em contas
+reais do auth durante testes.

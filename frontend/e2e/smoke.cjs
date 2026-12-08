@@ -221,7 +221,7 @@ const jwt = (claims) =>
             id: "other-user",
             nome: "Maria SSO",
             email: "maria@ifsuldeminas.edu.br",
-            matricula: "PRO-1",
+            matricula: "1234567",
             perfil: "PROFESSOR",
             ativo: true,
             status: "ATIVO",
@@ -243,6 +243,7 @@ const jwt = (claims) =>
           if (request.method() === "POST") {
             assert.equal(body.perfil, "PROFESSOR");
             assert.equal(body.senhaInicial, "Temporary123!");
+            assert.equal(body.matricula, "7654321");
             rows.push({
               id: "created",
               nome: body.nome,
@@ -254,6 +255,7 @@ const jwt = (claims) =>
             return route.fulfill({ status: 201, json: rows[1] });
           }
           if (request.method() === "PUT") {
+            assert.equal(body.matricula, "1234567");
             assert.equal(body.telefone, null);
             assert.equal(body.curso, null);
             rows[0] = { ...rows[0], ...body };
@@ -274,6 +276,7 @@ const jwt = (claims) =>
           .getByLabel("E-mail", { exact: true })
           .fill("novo@ifsuldeminas.edu.br");
         await rolePage.getByLabel("CPF", { exact: true }).fill("52998224725");
+        await rolePage.getByLabel("SIAPE", { exact: true }).fill("7654321");
         await rolePage
           .getByLabel("Senha", { exact: true })
           .fill("Temporary123!");
@@ -299,6 +302,69 @@ const jwt = (claims) =>
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
+      if (["SERVIDOR", "ADMINISTRADOR"].includes(perfil)) {
+        let checkouts = 0;
+        await rolePage.route("**/api/keys/**", (route) => {
+          const path = new URL(route.request().url()).pathname;
+          if (path.endsWith("/checkout")) {
+            checkouts++;
+            assert.equal(
+              route.request().postDataJSON().reservationId,
+              "current-booking",
+            );
+            return route.fulfill({ status: 201, json: { id: "movement" } });
+          }
+          return route.fulfill({
+            json: path.endsWith("/history")
+              ? { content: [], totalPages: 0 }
+              : [],
+          });
+        });
+        await rolePage.route("**/api/reservations?**", (route) =>
+          route.fulfill({
+            json: {
+              content: checkouts
+                ? []
+                : [
+                    {
+                      id: "current-booking",
+                      roomId: "sala-114",
+                      startTime: new Date(Date.now() - 60000).toISOString(),
+                      endTime: new Date(Date.now() + 3600000).toISOString(),
+                      status: "APPROVED",
+                    },
+                  ],
+              totalPages: 1,
+            },
+          }),
+        );
+        await rolePage
+          .getByRole("button", { name: "Controle de chaves", exact: true })
+          .click();
+        const card = rolePage
+          .locator(".checkout-card")
+          .filter({ hasText: "Sala 114" });
+        await card.waitFor();
+        assert.ok(
+          await rolePage
+            .getByRole("button", { name: "Registrar retirada", exact: true })
+            .isDisabled(),
+        );
+        await card.click();
+        assert.equal(await card.getAttribute("aria-pressed"), "true");
+        assert.equal(checkouts, 0);
+        await rolePage
+          .getByRole("heading", { name: "Registrar retirada", exact: true })
+          .locator("..")
+          .screenshot({ path: "/tmp/ifconect-checkout-cards.png" });
+        await rolePage
+          .getByRole("button", { name: "Registrar retirada", exact: true })
+          .click();
+        await rolePage
+          .getByText("Nenhuma retirada disponível agora", { exact: true })
+          .waitFor();
+        assert.equal(checkouts, 1);
+      }
       if (perfil === "ADMINISTRADOR") {
         await rolePage
           .getByRole("button", { name: "Salas e disponibilidade", exact: true })

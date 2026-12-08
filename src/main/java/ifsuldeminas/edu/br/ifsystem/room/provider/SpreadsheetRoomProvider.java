@@ -72,6 +72,15 @@ public class SpreadsheetRoomProvider implements RoomDataProvider {
             for (var row : parser) {
                 if (!row.isConsistent()) throw new IOException("Invalid CSV row");
                 String name = row.get(nameColumn).strip();
+                if (name.isBlank() && parser.getHeaderMap().containsKey("Texto original da célula")) {
+                    String[] parts = row.get("Texto original da célula").split("\\|");
+                    for (int i = 0; i < parts.length; i++) {
+                        if (parts[i].strip().matches("(?iu)^(?:Lab\\.|Laboratório\\b|Laboratorio\\b).*")) {
+                            name = String.join(" ", java.util.Arrays.copyOfRange(parts, i, parts.length)).strip().replaceAll("\\s+", " ");
+                            break;
+                        }
+                    }
+                }
                 // The timetable contains classes without an assigned physical room.
                 if (name.isBlank()) continue;
                 String id = idColumn.isBlank() ? stableId(name) : row.get(idColumn).strip();

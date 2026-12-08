@@ -119,3 +119,13 @@ O índice de consulta do PDF também contém a altura útil de cada página,
 extraída das posições do texto pelo script de atualização. A visualização
 recorta apenas o espaço vazio inferior, incluindo a última linha e o rodapé;
 o PDF completo para abrir/baixar permanece original.
+
+## Laboratórios com coluna de local vazia
+
+Na planilha consultada em 07/12/2026, 95 linhas de aulas têm laboratório
+identificado em `Texto original da célula`, mas `Sala / Local` vazia. O leitor
+recupera o trecho iniciado por `Lab.` ou `Laboratório`, reunindo complementos
+como Desenvolvimento | Web. Salas já preenchidas não são sobrescritas; linhas
+sem local explícito continuam ignoradas. Os mesmos dias e horários são usados
+para os bloqueios dos laboratórios, sem inventar períodos de ocupação. A fonte
+atual contém nove laboratórios identificáveis nesse formato.

@@ -1149,29 +1149,57 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
           });
         }}
       >
-        <label>
-          Reserva em andamento
-          <select
-            required
-            value={selected}
-            onChange={(e) => {
-              setSelected(e.target.value);
-              setCheckoutError("");
-            }}
-          >
-            <option value="">Selecione uma reserva</option>
-            {rows.map((r) => (
-              <option key={r.id} value={r.id}>
-                {roomName(r.roomId)} · {fmt(r.startTime)} até {fmt(r.endTime)}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!!rows.length && (
+          <fieldset className="checkout-options">
+            <legend>Escolha a sala para registrar a retirada</legend>
+            <div className="checkout-grid">
+              {rows.map((r) => {
+                const keyUnavailable = keys.some(
+                  (key) =>
+                    key.roomId === r.roomId && key.status === "CHECKED_OUT",
+                );
+                const ended = Date.parse(r.endTime) <= now;
+                return (
+                  <button
+                    type="button"
+                    key={r.id}
+                    className={
+                      "checkout-card" + (selected === r.id ? " selected" : "")
+                    }
+                    aria-pressed={selected === r.id}
+                    disabled={busy || keyUnavailable || ended}
+                    onClick={() => {
+                      setSelected(r.id);
+                      setCheckoutError("");
+                    }}
+                  >
+                    <strong>{roomName(r.roomId)}</strong>
+                    <span>
+                      {fmt(r.startTime)} até {fmt(r.endTime)}
+                    </span>
+                    <small>
+                      {keyUnavailable
+                        ? "Chave já retirada"
+                        : ended
+                          ? "Horário encerrado"
+                          : selected === r.id
+                            ? "Selecionada para retirada"
+                            : "Selecionar esta reserva"}
+                    </small>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
         {!rows.length && (
-          <p className="muted">
-            Nenhuma reserva em andamento nesta página. A retirada exige uma
-            reserva aprovada cujo horário já começou.
-          </p>
+          <div className="checkout-empty">
+            <strong>Nenhuma retirada disponível agora</strong>
+            <p>
+              As reservas aprovadas aparecem aqui quando o horário começar.
+              Atualize para conferir novas reservas.
+            </p>
+          </div>
         )}
         {impediment && (
           <CheckoutNotice
@@ -1197,7 +1225,11 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
             {fmt(reservation.endTime)} (horário de São Paulo).
           </p>
         )}
-        <button disabled={busy || state !== "READY"}>Registrar retirada</button>
+        {!!rows.length && (
+          <button disabled={busy || state !== "READY"}>
+            Registrar retirada
+          </button>
+        )}
       </form>
       <button
         type="button"
@@ -1207,7 +1239,9 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
       >
         Atualizar reservas em andamento
       </button>
-      <Pagination page={page} total={total} setPage={setPage} busy={busy} />
+      {total > 1 && (
+        <Pagination page={page} total={total} setPage={setPage} busy={busy} />
+      )}
     </>
   );
 }
