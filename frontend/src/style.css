@@ -1697,3 +1697,17 @@ footer {
   color: var(--text-primary);
   cursor: default;
 }
+
+.checkout-responsible {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.checkout-responsible b {
+  font-weight: 600;
+}
+.checkout-responsible small {
+  font-weight: 400;
+  color: var(--text-secondary);
+}

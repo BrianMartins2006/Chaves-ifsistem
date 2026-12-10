@@ -328,6 +328,8 @@ const jwt = (claims) =>
               content: [
                 {
                   id: "current-booking",
+                  requesterName: "Maria de teste",
+                  requesterRegistration: "0012345",
                   roomId: "sala-114",
                   startTime: new Date(Date.now() - 60000).toISOString(),
                   endTime: new Date(Date.now() + 3600000).toISOString(),
@@ -359,6 +361,14 @@ const jwt = (claims) =>
           .locator(".checkout-card")
           .filter({ hasText: "Sala 114" });
         await card.waitFor();
+        assert.ok(
+          await card.getByText("Maria de teste", { exact: true }).isVisible(),
+        );
+        assert.ok(
+          await card
+            .getByText("Matrícula/SIAPE: 0012345", { exact: true })
+            .isVisible(),
+        );
         assert.ok(
           await rolePage
             .locator(".checkout-card")
@@ -426,6 +436,66 @@ const jwt = (claims) =>
       }
       await roleContext.close();
     }
+    const errorContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+    });
+    await errorContext.addInitScript(
+      ({ access }) =>
+        sessionStorage.setItem(
+          "ifsistem-sso.chaves.tokens",
+          JSON.stringify({
+            access,
+            refresh: "mock",
+            id: access,
+            expiraEm: Math.floor(Date.now() / 1000) + 3600,
+          }),
+        ),
+      { access: jwt(identity) },
+    );
+    const errorPage = await errorContext.newPage();
+    let recovered = false;
+    await errorPage.route("**/api/**", async (route) => {
+      if (route.request().url().includes("/api/rooms")) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        return recovered
+          ? route.fulfill({ json: [{ id: "sala-114", name: "Sala 114" }] })
+          : route.fulfill({
+              status: 503,
+              json: { detail: "Room source unavailable or invalid" },
+            });
+      }
+      return route.fulfill({ json: [] });
+    });
+    await errorPage.goto(url + "/");
+    await errorPage
+      .getByText(
+        "Carregando salas e laboratórios… A primeira consulta pode levar alguns instantes.",
+        { exact: true },
+      )
+      .waitFor();
+    await errorPage
+      .getByRole("alert")
+      .filter({ hasText: "Não foi possível atualizar os espaços" })
+      .waitFor();
+    assert.equal(
+      await errorPage
+        .getByText("0 espaços encontrados", { exact: true })
+        .count(),
+      0,
+    );
+    recovered = true;
+    await errorPage
+      .getByRole("button", { name: "Tentar novamente", exact: true })
+      .click();
+    await errorPage.getByRole("button", { name: /Sala 114/ }).waitFor();
+    assert.equal(
+      await errorPage
+        .getByRole("alert")
+        .filter({ hasText: "Não foi possível atualizar os espaços" })
+        .count(),
+      0,
+    );
+    await errorContext.close();
     const slowContext = await browser.newContext();
     await slowContext.addInitScript(() => {
       window.addEventListener("DOMContentLoaded", () => {

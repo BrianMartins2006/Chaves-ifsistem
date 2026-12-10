@@ -566,6 +566,19 @@ class ModulePostgresTest {
         org.mockito.Mockito.when(clock.instant()).thenReturn(Instant.parse("2026-12-08T03:00:00Z"));
         assertEquals(1,service.searchView("TODAY",null,0,20).getTotalElements());
     }
+    @Test
+    void reservationIncludesOnlyResponsibleDisplayDataAndStillProtectsOwnership() throws Exception {
+        UUID id=create(student,start,end);
+        mvc.perform(get("/api/reservations/"+id).header("Authorization","Bearer "+SsoTestTokens.token(student)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.requesterName").value(student.getNome()))
+            .andExpect(jsonPath("$.requesterRegistration").value(student.getMatricula()))
+            .andExpect(jsonPath("$.cpf").doesNotExist())
+            .andExpect(jsonPath("$.email").doesNotExist())
+            .andExpect(jsonPath("$.senha").doesNotExist());
+        mvc.perform(get("/api/reservations/"+id).header("Authorization","Bearer "+SsoTestTokens.token(teacher)))
+            .andExpect(status().isForbidden());
+    }
     private List<Integer> race(Runnable first, Runnable second) throws Exception {
         var barrier = new CyclicBarrier(2);
         try (var pool = Executors.newFixedThreadPool(2)) {

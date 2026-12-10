@@ -90,6 +90,9 @@ function Field({ label, ...props }) {
 function App() {
   const sessionEpoch = useRef(0);
   const reservationLoadId = useRef(0);
+  const roomsLoadId = useRef(0);
+  const [roomsLoading, setRoomsLoading] = useState(true);
+  const [roomsError, setRoomsError] = useState("");
   useEffect(() => {
     let active = true;
     sessionStorage.removeItem("ifconect.logout");
@@ -202,6 +205,8 @@ function App() {
     setToken(null);
     setUser(null);
     setRooms([]);
+    setRoomsLoading(true);
+    setRoomsError("");
 
     setKeys([]);
     setHistory({ content: [] });
@@ -214,10 +219,11 @@ function App() {
     setHistoryPage(0);
     setReview(null);
   }
-  async function api(path, method = "GET", body, auth = token) {
+  async function api(path, method = "GET", body, auth = token, signal) {
     const epoch = sessionEpoch.current;
     const r = await window.IfsistemSSO.fetch(apiBase + path, {
       method,
+      signal,
       headers: {
         Accept: "application/json",
 
@@ -257,6 +263,44 @@ function App() {
       setBusy(false);
     }
   }
+  async function loadRooms() {
+    const sequence = ++roomsLoadId.current,
+      epoch = sessionEpoch.current;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 90000);
+    setRoomsLoading(true);
+    setRoomsError("");
+    try {
+      const result = await api(
+        "/api/rooms",
+        "GET",
+        undefined,
+        token,
+        controller.signal,
+      );
+      if (!Array.isArray(result))
+        throw Error(
+          "Resposta inválida ao consultar os espaços. Tente novamente.",
+        );
+      if (sequence === roomsLoadId.current && epoch === sessionEpoch.current)
+        setRooms(result);
+    } catch (error) {
+      if (sequence === roomsLoadId.current && epoch === sessionEpoch.current)
+        setRoomsError(
+          error.name === "AbortError"
+            ? "A consulta demorou mais que o esperado. Tente novamente em instantes."
+            : error.message.includes("Room source unavailable")
+              ? "Não foi possível consultar a planilha de salas e laboratórios. Tente novamente em instantes."
+              : error.message === "Failed to fetch"
+                ? "Não foi possível conectar ao servidor. Confira sua conexão e tente novamente."
+                : error.message,
+        );
+    } finally {
+      clearTimeout(timeout);
+      if (sequence === roomsLoadId.current && epoch === sessionEpoch.current)
+        setRoomsLoading(false);
+    }
+  }
   async function loadReservations() {
     const sequence = ++reservationLoadId.current;
     const result = await api(
@@ -274,10 +318,7 @@ function App() {
   }
   useEffect(() => {
     if (!token) return;
-    task(async () => {
-      const r = await api("/api/rooms");
-      setRooms(r);
-    });
+    loadRooms();
   }, [token]);
   useEffect(() => {
     if (!token) return;
@@ -492,7 +533,13 @@ function App() {
               <div className="stats">
                 <article>
                   <span>Espaços disponíveis na fonte</span>
-                  <strong>{rooms.length}</strong>
+                  <strong>
+                    {roomsLoading
+                      ? "…"
+                      : roomsError && !rooms.length
+                        ? "—"
+                        : rooms.length}
+                  </strong>
                   <small>Dados da planilha configurada</small>
                 </article>
                 <article>
@@ -519,9 +566,35 @@ function App() {
                     value={roomSearch}
                     onChange={(event) => setRoomSearch(event.target.value)}
                   />
-                  <p className="room-count" role="status">
-                    {filteredRooms.length} salas encontradas
-                  </p>
+                  {roomsLoading && (
+                    <p className="room-count" role="status">
+                      Carregando salas e laboratórios… A primeira consulta pode
+                      levar alguns instantes.
+                    </p>
+                  )}
+                  {!roomsLoading && !roomsError && (
+                    <p className="room-count" role="status">
+                      {filteredRooms.length} espaços encontrados
+                    </p>
+                  )}
+                  {roomsError && (
+                    <div className="notice error" role="alert">
+                      <strong>Não foi possível atualizar os espaços</strong>
+                      <p>{roomsError}</p>
+                      {!!rooms.length && (
+                        <p>
+                          A última lista carregada continua disponível abaixo.
+                        </p>
+                      )}
+                      <button
+                        className="secondary"
+                        disabled={roomsLoading}
+                        onClick={loadRooms}
+                      >
+                        {roomsLoading ? "Carregando…" : "Tentar novamente"}
+                      </button>
+                    </div>
+                  )}
                   {rooms.length > 0 && filteredRooms.length === 0 && (
                     <p className="empty">Nenhuma sala corresponde à busca.</p>
                   )}
@@ -552,18 +625,13 @@ function App() {
                       </button>
                     ))}
                   </div>
-                  {!rooms.length && (
-                    <p>
-                      Nenhuma sala carregada.{" "}
-                      <button
-                        className="secondary"
-                        onClick={() =>
-                          task(async () => setRooms(await api("/api/rooms")))
-                        }
-                      >
-                        Tentar novamente
+                  {!rooms.length && !roomsLoading && !roomsError && (
+                    <div className="empty">
+                      <p>Nenhuma sala ou laboratório foi informado na fonte.</p>
+                      <button className="secondary" onClick={loadRooms}>
+                        Atualizar espaços
                       </button>
-                    </p>
+                    </div>
                   )}
                 </section>
                 <section
@@ -1194,6 +1262,14 @@ function Checkout({ api, task, busy, roomName, onDone, keys }) {
                     }}
                   >
                     <strong>{roomName(r.roomId)}</strong>
+                    <span className="checkout-responsible">
+                      <b>{r.requesterName || "Responsável não informado"}</b>
+                      <small>
+                        {r.requesterRegistration
+                          ? `Matrícula/SIAPE: ${r.requesterRegistration}`
+                          : "Matrícula/SIAPE não informado"}
+                      </small>
+                    </span>
                     <Badge value={r.status} />
                     <span>
                       {fmt(r.startTime)} até {fmt(r.endTime)}
